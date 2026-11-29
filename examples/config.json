@@ -26,7 +26,8 @@
     "speed_top": 10,
     "speed_time": 3,
     "min_speed": 0,
-    "max_runtime": 0
+    "max_runtime": 0,
+    "rank": "latency"
   },
   "serve": {
     "enabled": true,

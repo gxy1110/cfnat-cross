@@ -19,7 +19,7 @@ Cloudflare 优选 IP + TCP 中转 + 定时下发，**一个 Go 二进制跑遍�
 
 ## 功能
 
-- **优选**：官方 IPv4/IPv6 网段随机抽样，TCP + TLS + HTTP 验证，按 `CF-Ray` 识别数据中心，支持延迟上限、地区筛选、下载测速、最低速度。
+- **优选**：官方 IPv4/IPv6 网段随机抽样，TCP + TLS + HTTP 验证，按 `CF-Ray` 识别数据中心，支持延迟上限、地区筛选、下载测速；排序可选延迟优先、速度优先或“延迟 60% + 速度 40%”综合得分。
 - **中转**：本地监听 TCP 端口，把连接负载均衡到当前最优 IP；连接失败自动换 IP，IP 池定时热更新，不中断已有连接。
 - **定时**：标准 5 段 cron 或固定间隔（`30m`、`6h`、`1d`），带随机抖动；启动时可按需立即优选。
 - **下发**：本地 `best.txt / best.csv / best.json`、Webhook、GitHub 仓库、Cloudflare DNS、[cfnew](https://github.com/byJoey/cfnew) 面板、订阅模板（`/sub/<token>`）。
@@ -152,6 +152,7 @@ systemctl restart cfnat-cross
 | `-speed-top` | 测速 IP 数 | 10 |
 | `-speed-time` | 单 IP 测速秒数 | 3 |
 | `-min-speed` | 最低下载速度 MB/s | 0 |
+| `-rank` | 排序依据：`latency` / `speed` / `score` | latency |
 | `-max-runtime` | 整轮最长秒数 | 0（不限） |
 | `-data-dir` | 数据目录 | `./data` |
 | `-listen` | 临时覆盖管理界面监听地址 | 空 |
@@ -176,7 +177,13 @@ systemctl restart cfnat-cross
 
 - `scan.delay`：越大越容易选出 IP，但质量下降。移动/广电常用 `HKG`，电信/联通可试 `SJC,LAX`，留空表示不限。
 - `scan.sample`：随机抽样数量。4096 在树莓派上约 30–70 秒；想更快可降到 1024。
-- `scan.speed_test`：默认关闭。开启后对延迟最低的 N 个 IP 做下载测速，结果只用于展示和 `min_speed` 过滤，排序仍以延迟为主。测速会消耗流量（10 个 IP × 3 秒，约几十 MB），移动网络慎用。
+- `scan.speed_test`：默认关闭。开启后对延迟最低的 N 个 IP 做下载测速，结果只用于展示、`min_speed` 过滤和排序。测速会消耗流量（10 个 IP × 3 秒，约几十 MB），移动网络慎用。
+- `scan.rank`：排序依据。
+  - `latency`：延迟优先（默认），速度只作为同延迟时的并列参考；
+  - `speed`：下载速度优先，未测出速度的 IP 排在最后；
+  - `score`：综合得分 = 延迟归一化 × 60% + 速度归一化 × 40%，得分高者优先。
+  选择 `speed` / `score` 时建议开启 `speed_test`，否则代码会记录警告并退化为延迟排序；由于只对前 `speed_top` 个低延迟 IP 测速，想覆盖更多候选可调大 `speed_top`。
+  选出的前 `num` 个 IP 仍按 `serve.strategy`（默认 `least-conn`）分配连接，不是在每个连接上按速度加权；想始终只用一个最优 IP，把 `num` 设为 `1` 即可。
 - `scan.speed_url`：默认用 `https://cloudflaremirrors.com/debian/ls-lR.gz`。不要用 `speed.cloudflare.com/__down`，该接口对同一出口 IP 的短时间多次请求会返回 `429`。
 - `serve.strategy`：`least-conn`（默认）/ `round-robin` / `random`。
 - `schedule.interval`：填了它就会覆盖 cron，例如 `6h`。`schedule.jitter` 用来避免整点并发。

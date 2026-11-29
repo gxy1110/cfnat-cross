@@ -9,7 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -122,6 +121,7 @@ scan / once / serve 兼容 cfnat 的参数:
   -speed-top int             测速 IP 数（默认 20）
   -speed-time int            单 IP 测速秒数（默认 5）
   -min-speed float           最低下载速度 MB/s
+  -rank string               排序依据：latency / speed / score（默认 latency）
   -max-runtime int           整轮最长秒数，0 不限
   -listen string             临时覆盖管理界面监听地址
   -scan                      仅 serve：启动前先优选一次
@@ -279,6 +279,7 @@ func registerScanFlags(fs *flag.FlagSet, sc config.ScanConfig) *scanFlags {
 	fs.IntVar(&s.speedTop, "speed-top", sc.SpeedTop, "测速 IP 数")
 	fs.IntVar(&s.speedTime, "speed-time", sc.SpeedTime, "单 IP 测速秒数")
 	fs.Float64Var(&s.minSpeed, "min-speed", sc.MinSpeed, "最低下载速度 MB/s")
+	fs.StringVar(&s.cfg.Rank, "rank", sc.Rank, "排序依据 latency/speed/score")
 	fs.IntVar(&s.maxRuntime, "max-runtime", sc.MaxRuntime, "整轮最长秒数")
 	fs.StringVar(&s.addr, "addr", "", "转发监听地址（scan 时忽略）")
 	return s
@@ -487,7 +488,8 @@ func runService(args []string) {
 }
 
 func printResults(results []model.Result) {
-	sort.SliceStable(results, func(i, j int) bool { return results[i].DelayMs < results[j].DelayMs })
+	// 保持 scanner 按 rank 排好的顺序，不能在这里重新按延迟排序，
+	// 否则速度优先/综合得分的顺序会被破坏。
 	w := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "#\tIP\t端口\t数据中心\t延迟\t下载速度")
 	for i, r := range results {

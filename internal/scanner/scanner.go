@@ -190,13 +190,10 @@ func (s *Scanner) Run(ctx context.Context, opts Options, onProgress func(Progres
 		}
 	}
 
-	// 稳定排序：延迟优先，速度次之。
-	sort.SliceStable(all, func(i, j int) bool {
-		if all[i].DelayMs != all[j].DelayMs {
-			return all[i].DelayMs < all[j].DelayMs
-		}
-		return all[i].SpeedMBps > all[j].SpeedMBps
-	})
+	if s.cfg.Rank != "" && s.cfg.Rank != "latency" && (!s.cfg.SpeedTest || opts.SkipSpeed) {
+		s.log.Warnf("排序依据为 %s，但下载测速未开启，将退化为延迟优先", s.cfg.Rank)
+	}
+	rankResults(all, s.cfg.Rank)
 	if len(all) > s.cfg.IPNum {
 		all = all[:s.cfg.IPNum]
 	}
@@ -206,6 +203,61 @@ func (s *Scanner) Run(ctx context.Context, opts Options, onProgress func(Progres
 	}
 	report(Progress{Phase: "完成", Done: len(items), Total: len(items), Valid: len(all)})
 	return all, nil
+}
+
+// 综合得分的权重：延迟 60%，下载速度 40%。
+const (
+	scoreDelayWeight = 0.6
+	scoreSpeedWeight = 0.4
+)
+
+// rankResults 按配置的排序依据重排结果。
+func rankResults(all []model.Result, mode string) {
+	switch mode {
+	case "speed":
+		sort.SliceStable(all, func(i, j int) bool {
+			if all[i].SpeedMBps != all[j].SpeedMBps {
+				return all[i].SpeedMBps > all[j].SpeedMBps
+			}
+			return all[i].DelayMs < all[j].DelayMs
+		})
+	case "score":
+		maxDelay := 1
+		maxSpeed := 0.0
+		for _, r := range all {
+			if r.DelayMs > maxDelay {
+				maxDelay = r.DelayMs
+			}
+			if r.SpeedMBps > maxSpeed {
+				maxSpeed = r.SpeedMBps
+			}
+		}
+		score := func(r model.Result) float64 {
+			delayScore := 1 - float64(r.DelayMs)/float64(maxDelay)
+			speedScore := 0.0
+			if maxSpeed > 0 {
+				speedScore = r.SpeedMBps / maxSpeed
+			}
+			return scoreDelayWeight*delayScore + scoreSpeedWeight*speedScore
+		}
+		sort.SliceStable(all, func(i, j int) bool {
+			si, sj := score(all[i]), score(all[j])
+			if si != sj {
+				return si > sj
+			}
+			if all[i].DelayMs != all[j].DelayMs {
+				return all[i].DelayMs < all[j].DelayMs
+			}
+			return all[i].SpeedMBps > all[j].SpeedMBps
+		})
+	default: // latency
+		sort.SliceStable(all, func(i, j int) bool {
+			if all[i].DelayMs != all[j].DelayMs {
+				return all[i].DelayMs < all[j].DelayMs
+			}
+			return all[i].SpeedMBps > all[j].SpeedMBps
+		})
+	}
 }
 
 func (s *Scanner) candidates(ctx context.Context) ([]iputil.Item, error) {

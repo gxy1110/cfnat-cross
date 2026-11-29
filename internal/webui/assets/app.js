@@ -43,6 +43,7 @@ const SCHEMA = [
       { path: 'scan.speed_top', label: '测速 IP 数', type: 'number', min: 1, max: 200 },
       { path: 'scan.speed_time', label: '单 IP 测速时长 (秒)', type: 'number', min: 1, max: 30 },
       { path: 'scan.min_speed', label: '最低下载速度 (MB/s)', type: 'number', step: '0.1', min: 0 },
+      { path: 'scan.rank', label: '排序依据', type: 'select', options: [['latency', '延迟优先'], ['speed', '速度优先'], ['score', '综合得分（延迟 60% + 速度 40%）']], hint: '速度/综合模式需要开启下载测速，且只测前 speed_top 个低延迟 IP' },
       { path: 'scan.speed_url', label: '测速地址', type: 'text', wide: true },
     ],
   },

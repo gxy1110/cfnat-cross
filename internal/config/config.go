@@ -57,6 +57,7 @@ type ScanConfig struct {
 	SpeedTop   int     `json:"speed_top"`   // 对前 N 个低延迟 IP 测速
 	SpeedTime  int     `json:"speed_time"`  // 单个 IP 测速秒数
 	MinSpeed   float64 `json:"min_speed"`   // 最低下载速度 MB/s，0 表示不限
+	Rank       string  `json:"rank"`        // 排序依据：latency / speed / score
 	MaxRuntime int     `json:"max_runtime"` // 整轮最长秒数，0 表示不限
 }
 
@@ -183,6 +184,7 @@ func Default() *Config {
 			SpeedURL:  "https://cloudflaremirrors.com/debian/ls-lR.gz",
 			SpeedTop:  10,
 			SpeedTime: 3,
+			Rank:      "latency",
 		},
 		Serve: ServeConfig{
 			Enabled:     true,
@@ -338,6 +340,11 @@ func (s *ScanConfig) Normalize() {
 	}
 	if s.MaxRuntime < 0 {
 		s.MaxRuntime = 0
+	}
+	switch s.Rank {
+	case "latency", "speed", "score":
+	default:
+		s.Rank = "latency"
 	}
 }
 
