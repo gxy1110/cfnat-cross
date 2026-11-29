@@ -1,0 +1,16 @@
+# cfnat-cross 订阅模板示例
+#
+# 常用占位符（完整列表见 README）：
+#   {{addr}}  最优 IP:端口
+#   {{ip}}    最优 IP
+#   {{port}}  端口
+#   {{colo}}  数据中心
+#   {{name}}  节点备注，如 HKG-233ms
+#   {{count}} IP 数量
+#   {{time}}  生成时间
+#   {{ips}}   全部 IP:端口，每行一条（多行内容，建议单独占一行）
+#
+# 更新时间: {{time}}，共 {{count}} 个
+# 推荐节点: {{addr}}（{{name}}）
+
+{{ips}}

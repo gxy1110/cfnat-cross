@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFnat Cross · Cloudflare 优选与中转</title>
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">⚡</div>
+    <div>
+      <h1>CFnat Cross</h1>
+      <p>Cloudflare 优选 IP · 定时下发 · 中转加速</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="pill" id="platformPill">—</div>
+    <div class="pill" id="versionPill">—</div>
+    <div class="dot-wrap"><span class="dot" id="healthDot"></span><span id="healthText">连接中</span></div>
+    <button class="btn primary" id="scanBtn">立即优选</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="overview">概览</button>
+  <button class="tab" data-tab="results">优选结果</button>
+  <button class="tab" data-tab="settings">参数设置</button>
+  <button class="tab" data-tab="logs">运行日志</button>
+</nav>
+
+<main>
+  <section class="panel active" id="tab-overview">
+    <div class="grid cards">
+      <article class="card">
+        <div class="card-label">转发服务</div>
+        <div class="card-value" id="proxyState">—</div>
+        <div class="card-sub" id="proxyAddr">—</div>
+        <div class="card-actions">
+          <button class="btn small" id="serveStart">启动</button>
+          <button class="btn small" id="serveStop">停止</button>
+          <button class="btn small" id="serveRestart">重启</button>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-label">IP 池</div>
+        <div class="card-value"><span id="poolCount">0</span> <small>个</small></div>
+        <div class="card-sub" id="poolStrategy">—</div>
+        <div class="card-actions"><span class="muted" id="poolUpdated">—</span></div>
+      </article>
+      <article class="card">
+        <div class="card-label">活跃 / 累计连接</div>
+        <div class="card-value"><span id="activeConns">0</span> <small>/</small> <span id="totalConns">0</span></div>
+        <div class="card-sub" id="trafficText">↑ 0 B · ↓ 0 B</div>
+        <div class="card-actions"><span class="muted" id="failText">失败 0</span></div>
+      </article>
+      <article class="card">
+        <div class="card-label">定时任务</div>
+        <div class="card-value" id="schedState">—</div>
+        <div class="card-sub" id="schedNext">—</div>
+        <div class="card-actions"><span class="muted" id="schedRule">—</span></div>
+      </article>
+    </div>
+
+    <div class="grid two">
+      <article class="card pad">
+        <div class="card-head">
+          <h2>当前优选</h2>
+          <span class="muted" id="lastScanText">尚未优选</span>
+        </div>
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-head"><span id="progressPhase">空闲</span><span id="progressPct">0%</span></div>
+          <div class="progress"><div class="bar" id="progressBar"></div></div>
+          <div class="progress-note" id="progressNote"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>IP</th><th>端口</th><th>数据中心</th><th>延迟</th><th>速度</th></tr></thead>
+            <tbody id="poolTable"><tr><td colspan="6" class="empty">暂无数据，点右上角“立即优选”</td></tr></tbody>
+          </table>
+        </div>
+        <div class="row-actions">
+          <button class="btn small" id="copyIps">复制 IP 列表</button>
+          <button class="btn small" id="downloadBest">下载 best.txt</button>
+          <button class="btn small" id="publishBtn">立即下发</button>
+        </div>
+      </article>
+
+      <article class="card pad">
+        <div class="card-head"><h2>下发状态</h2><span class="muted" id="reportTime">—</span></div>
+        <ul class="report-list" id="reportList"><li class="empty">还没有下发记录</li></ul>
+        <div class="card-head" style="margin-top:18px"><h2>历史优选</h2></div>
+        <div class="table-wrap short">
+          <table>
+            <thead><tr><th>时间</th><th>触发</th><th>有效</th><th>耗时</th></tr></thead>
+            <tbody id="historyTable"><tr><td colspan="4" class="empty">暂无历史</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel" id="tab-results">
+    <article class="card pad">
+      <div class="card-head">
+        <h2>完整优选结果</h2>
+        <div><span class="muted" id="resultsMeta">—</span></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>IP</th><th>端口</th><th>数据中心</th><th>延迟 (ms)</th><th>下载 (MB/s)</th><th>状态码</th><th>测速时间</th></tr></thead>
+          <tbody id="resultsTable"><tr><td colspan="8" class="empty">暂无结果</td></tr></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <section class="panel" id="tab-settings">
+    <form id="settingsForm" autocomplete="off">
+      <div id="settingsSections"></div>
+      <div class="save-bar">
+        <span class="muted" id="saveHint">修改后点保存，立即生效</span>
+        <button class="btn primary" type="submit">保存配置</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" id="tab-logs">
+    <article class="card pad">
+      <div class="card-head">
+        <h2>运行日志</h2>
+        <div class="row-actions">
+          <input class="input small" id="logFilter" placeholder="过滤关键字">
+          <button class="btn small" id="clearLogs">清屏</button>
+        </div>
+      </div>
+      <pre class="logs" id="logView"></pre>
+    </article>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="/assets/app.js"></script>
+</body>
+</html>

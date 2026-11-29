@@ -1,0 +1,95 @@
+{
+  "web": {
+    "enabled": true,
+    "listen": "0.0.0.0:8080",
+    "username": "",
+    "password": ""
+  },
+  "scan": {
+    "colo": "",
+    "delay": 600,
+    "ipnum": 20,
+    "num": 10,
+    "task": 200,
+    "port": 443,
+    "tls": true,
+    "code": 200,
+    "domain": "cloudflaremirrors.com/debian",
+    "ip_version": 4,
+    "random": true,
+    "sample": 4096,
+    "timeout": 3000,
+    "source": "official",
+    "ip_file": "",
+    "speed_test": false,
+    "speed_url": "https://cloudflaremirrors.com/debian/ls-lR.gz",
+    "speed_top": 10,
+    "speed_time": 3,
+    "min_speed": 0,
+    "max_runtime": 0
+  },
+  "serve": {
+    "enabled": true,
+    "addr": "0.0.0.0:1234",
+    "dial_timeout": 3000,
+    "idle_timeout": 300,
+    "max_conns": 1024,
+    "retries": 2,
+    "strategy": "least-conn"
+  },
+  "schedule": {
+    "enabled": true,
+    "cron": "0 */6 * * *",
+    "interval": "",
+    "jitter": 60,
+    "run_on_start": true
+  },
+  "publish": {
+    "webhook": {
+      "enabled": false,
+      "url": "",
+      "method": "POST",
+      "headers": {},
+      "body": ""
+    },
+    "github": {
+      "enabled": false,
+      "repo": "",
+      "token": "",
+      "path": "cloudflare_ips.txt",
+      "branch": "main"
+    },
+    "cloudflare": {
+      "enabled": false,
+      "api_token": "",
+      "zone_id": "",
+      "record": "",
+      "type": "A",
+      "proxied": false,
+      "ttl": 60
+    },
+    "cfnew": {
+      "enabled": false,
+      "domain": "",
+      "uuid": "",
+      "limit": 10,
+      "clear": true
+    },
+    "sub": {
+      "enabled": false,
+      "token": "",
+      "template": "",
+      "file": "sub.txt"
+    }
+  },
+  "hooks": {
+    "pre_scan": "",
+    "post_scan": "",
+    "timeout": 60,
+    "shell_path": ""
+  },
+  "log": {
+    "max_lines": 800,
+    "verbose": false
+  }
+}

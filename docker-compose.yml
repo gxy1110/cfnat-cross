@@ -1,0 +1,16 @@
+services:
+  cfnat:
+    build: .
+    image: cfnat-cross:latest
+    container_name: cfnat-cross
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # 管理界面
+      - "1234:1234"   # 转发端口
+    volumes:
+      - cfnat-data:/data
+    environment:
+      - TZ=Asia/Shanghai
+
+volumes:
+  cfnat-data:
