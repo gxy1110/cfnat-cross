@@ -48,7 +48,7 @@ func (a *App) startWeb(ctx context.Context) error {
 	mux.HandleFunc("/api/events", a.handleEvents)
 	mux.HandleFunc("/sub/", a.handleSub)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
-	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(mustSub(webui.FS, "assets")))))
+	mux.Handle("/assets/", http.StripPrefix("/assets/", noCache(http.FileServer(http.FS(mustSub(webui.FS, "assets"))))))
 
 	sub := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	srv := &httpServer{srv: sub, ln: ln, addr: addr}
@@ -346,6 +346,15 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 
 func methodNotAllowed(w http.ResponseWriter) {
 	writeError(w, http.StatusMethodNotAllowed, "方法不允许")
+}
+
+// noCache 避免升级二进制后浏览器继续使用旧的 JS/CSS。
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+		h.ServeHTTP(w, r)
+	})
 }
 
 func displayAddr(addr string) string {

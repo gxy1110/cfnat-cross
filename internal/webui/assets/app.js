@@ -410,7 +410,11 @@ async function saveConfig(ev) {
     let v;
     if (el.type === 'checkbox') v = el.checked;
     else if (el.type === 'number') v = el.value === '' ? 0 : Number(el.value);
-    else v = el.value;
+    else if (el.tagName === 'SELECT') {
+      v = el.value;
+      // 形如 4 / 6 的枚举值在 Go 里是 int（例如 scan.ip_version），需要转成数字。
+      if (/^-?\d+$/.test(v)) v = Number(v);
+    } else v = el.value;
     if (el.dataset.json === '1') {
       try { v = el.value.trim() ? JSON.parse(el.value) : {}; }
       catch (e) { bad = el.previousElementSibling ? el.previousElementSibling.textContent : el.dataset.path; }
