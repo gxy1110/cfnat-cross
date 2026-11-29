@@ -24,6 +24,8 @@ Cloudflare 优选 IP + TCP 中转 + 定时下发，**一个 Go 二进制跑遍�
 - **定时**：标准 5 段 cron 或固定间隔（`30m`、`6h`、`1d`），带随机抖动；启动时可按需立即优选。
 - **下发**：本地 `best.txt / best.csv / best.json`、Webhook、GitHub 仓库、Cloudflare DNS、[cfnew](https://github.com/byJoey/cfnew) 面板、订阅模板（`/sub/<token>`）。
 - **管理**：内嵌 Web UI（实时进度、IP 池、连接数/流量、日志、全部参数在线修改），无需安装前端依赖。
+- **网络模式**：概览页一键切换树莓派的 `netmode`（直连 / 旁路由 / 切换），切换前有确认提示，优选进行中会拒绝切换。
+- **主题**：亮色 / 暗色一键切换，默认跟随系统，选择保存在浏览器本地。
 - **兼容**：`-colo -delay -ipnum -num -task -port -tls -code -domain -ips -random` 与 cfnat 参数含义一致，可直接替换启动命令。
 - **部署**：systemd 一键安装、Docker、交叉编译脚本、GitHub Actions 多平台 Release。
 
@@ -178,6 +180,8 @@ systemctl restart cfnat-cross
 - `scan.speed_url`：默认用 `https://cloudflaremirrors.com/debian/ls-lR.gz`。不要用 `speed.cloudflare.com/__down`，该接口对同一出口 IP 的短时间多次请求会返回 `429`。
 - `serve.strategy`：`least-conn`（默认）/ `round-robin` / `random`。
 - `schedule.interval`：填了它就会覆盖 cron，例如 `6h`。`schedule.jitter` 用来避免整点并发。
+- `network.command`：概览页“直连 / 旁路由 / 切换”调用的脚本，默认 `/usr/local/sbin/netmode`；非树莓派平台把 `network.enabled` 设为 `false` 即可隐藏能力。
+- `network.timeout`：执行 netmode 的超时时间，默认 30 秒（脚本内部本身会等待约 5 秒应用网络配置）。
 
 ## 下发最优 IP
 
@@ -280,6 +284,22 @@ internal/service            systemd 安装
 go build -o cfnat .
 ```
 
+## HTTP API
+
+Web UI 使用同一套接口，局域网脚本也可以直接调用：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/status` | 运行状态、IP 池、进度、历史 |
+| POST | `/api/scan` | 触发一次优选（异步，202；已有任务时 409） |
+| GET | `/api/netmode` | 当前网络模式（static/dhcp/unknown） |
+| POST | `/api/netmode` | 切换模式，body `{"mode":"static"}` / `dhcp` / `toggle` |
+| PUT | `/api/config` | 保存配置（传完整 JSON） |
+| POST | `/api/publish` | 用当前结果重新执行下发 |
+| GET | `/api/logs?since=0` | 日志 |
+| GET | `/api/events` | 日志 SSE |
+| GET | `/sub/<token>` | 订阅（需在配置里启用并设置 token） |
+
 ## 常见问题
 
 **Q：优选结果很少或为 0？**
@@ -304,6 +324,9 @@ done
 
 **Q：开启下载测速后全是 `—` 或 0？**
 Cloudflare 的 `speed.cloudflare.com/__down` 对短时间大量请求会返回 `429 Too Many Requests`。本项目默认改用 `cloudflaremirrors.com` 的大文件；如果你自定义了测速地址，请换一个 Cloudflare 加速的大文件，或在配置里把 `speed_test` 关掉。延迟优选本身不需要下载测速。
+
+**Q：概览页的“直连 / 旁路由 / 切换”按钮是做什么的？**
+它调用配置里的 `network.command`（默认 `/usr/local/sbin/netmode`），等价于在 Pi 上执行 `netmode static|dhcp|toggle`。切换会短暂断网，优选进行中会返回 409 拒绝切换。切到“旁路由”后 Pi 的出站会走透明代理，`1234` 中转和优选都可能失真；只在需要恢复旁路由时才切。
 
 **Q：日志在哪里？**
 `journalctl -u cfnat-cross -f`，或 `<data-dir>/cfnat.log`；Web UI “运行日志”实时显示。

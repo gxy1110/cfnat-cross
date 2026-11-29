@@ -6,6 +6,17 @@
 <title>CFnat Cross · Cloudflare 优选与中转</title>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('cfnat-theme');
+    if (t !== 'light' && t !== 'dark') {
+      t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+})();
+</script>
 </head>
 <body>
 <header class="topbar">
@@ -20,6 +31,7 @@
     <div class="pill" id="platformPill">—</div>
     <div class="pill" id="versionPill">—</div>
     <div class="dot-wrap"><span class="dot" id="healthDot"></span><span id="healthText">连接中</span></div>
+    <button class="btn icon" id="themeBtn" title="切换亮色/暗色">☀️</button>
     <button class="btn primary" id="scanBtn">立即优选</button>
   </div>
 </header>
@@ -61,6 +73,16 @@
         <div class="card-value" id="schedState">—</div>
         <div class="card-sub" id="schedNext">—</div>
         <div class="card-actions"><span class="muted" id="schedRule">—</span></div>
+      </article>
+      <article class="card" id="netmodeCard">
+        <div class="card-label">网络模式</div>
+        <div class="card-value" id="netmodeState">—</div>
+        <div class="card-sub" id="netmodePath">—</div>
+        <div class="card-actions netmode-actions">
+          <button class="btn small" data-netmode="static">直连</button>
+          <button class="btn small" data-netmode="dhcp">旁路由</button>
+          <button class="btn small" data-netmode="toggle">切换</button>
+        </div>
       </article>
     </div>
 

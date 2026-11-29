@@ -46,6 +46,7 @@ func (a *App) startWeb(ctx context.Context) error {
 	mux.HandleFunc("/api/history", a.handleHistory)
 	mux.HandleFunc("/api/logs", a.handleLogs)
 	mux.HandleFunc("/api/events", a.handleEvents)
+	mux.HandleFunc("/api/netmode", a.handleNetmode)
 	mux.HandleFunc("/sub/", a.handleSub)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.Handle("/assets/", http.StripPrefix("/assets/", noCache(http.FileServer(http.FS(mustSub(webui.FS, "assets"))))))
@@ -248,6 +249,42 @@ func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
 	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 	lines, last := a.log.Snapshot(since)
 	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "last": last})
+}
+
+func (a *App) handleNetmode(w http.ResponseWriter, r *http.Request) {
+	if !a.authorized(w, r) {
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, a.Netmode(false))
+	case http.MethodPost:
+		var in struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, "请求格式错误: "+err.Error())
+			return
+		}
+		switch in.Mode {
+		case "static", "dhcp", "toggle":
+		default:
+			writeError(w, http.StatusBadRequest, "mode 只能是 static / dhcp / toggle")
+			return
+		}
+		if a.isScanning() {
+			writeError(w, http.StatusConflict, "优选进行中，请等本轮结束后再切换网络模式")
+			return
+		}
+		st, err := a.SetNetmode(in.Mode)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "status": st})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": st})
+	default:
+		methodNotAllowed(w)
+	}
 }
 
 func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {

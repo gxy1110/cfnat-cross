@@ -22,6 +22,7 @@ import (
 	"cfnat-cross/internal/cron"
 	"cfnat-cross/internal/logx"
 	"cfnat-cross/internal/model"
+	"cfnat-cross/internal/netmode"
 	"cfnat-cross/internal/pool"
 	"cfnat-cross/internal/proxy"
 	"cfnat-cross/internal/publish"
@@ -55,6 +56,9 @@ type App struct {
 	httpSrv   *httpServer
 	schedMu   sync.Mutex
 	schedNext time.Time
+	nmMu      sync.Mutex
+	nmStatus  netmode.Status
+	nmAt      time.Time
 }
 
 // New 加载数据并组装服务。
@@ -406,6 +410,54 @@ func (a *App) Push(ctx context.Context) ([]publish.Report, error) {
 // Subscription 渲染订阅内容。
 func (a *App) Subscription() (string, error) {
 	return a.publisher().RenderSubscription(a.Results())
+}
+
+// Netmode 返回当前的网络模式，带 5 秒缓存。
+func (a *App) Netmode(force bool) netmode.Status {
+	cfg := a.Config()
+	if !cfg.Network.Enabled {
+		return netmode.Status{Command: cfg.Network.Command, Mode: "unknown", Error: "未启用网络模式切换"}
+	}
+	a.nmMu.Lock()
+	defer a.nmMu.Unlock()
+	if !force && !a.nmAt.IsZero() && time.Since(a.nmAt) < 5*time.Second {
+		return a.nmStatus
+	}
+	st := netmode.Get(a.baseCtx, cfg.Network.Command, 6*time.Second)
+	a.nmStatus = st
+	a.nmAt = time.Now()
+	return st
+}
+
+// SetNetmode 手动切换网络模式（static / dhcp / toggle）。
+func (a *App) SetNetmode(mode string) (netmode.Status, error) {
+	if a.isScanning() {
+		return netmode.Status{Mode: "unknown"}, errors.New("优选进行中，请等本轮结束后再切换网络模式")
+	}
+	cfg := a.Config()
+	if !cfg.Network.Enabled {
+		return netmode.Status{Mode: "unknown"}, errors.New("未启用网络模式切换，请先在参数设置里开启")
+	}
+	a.nmMu.Lock()
+	prev := a.nmStatus
+	a.nmMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(a.baseCtx, time.Duration(cfg.Network.Timeout)*time.Second)
+	defer cancel()
+	st, err := netmode.Set(ctx, cfg.Network.Command, mode, time.Duration(cfg.Network.Timeout)*time.Second)
+	if st.Command == "" {
+		st.Command = cfg.Network.Command
+	}
+	a.nmMu.Lock()
+	if err != nil && st.Mode == "unknown" {
+		// 切换失败时保留上一次的状态展示，避免界面显示 unknown。
+		st = prev
+		st.Error = err.Error()
+	}
+	a.nmStatus = st
+	a.nmAt = time.Now()
+	a.nmMu.Unlock()
+	return st, err
 }
 
 func (a *App) publisher() *publish.Publisher {

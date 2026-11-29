@@ -44,6 +44,11 @@
     "jitter": 60,
     "run_on_start": true
   },
+  "network": {
+    "enabled": true,
+    "command": "/usr/local/sbin/netmode",
+    "timeout": 30
+  },
   "publish": {
     "webhook": {
       "enabled": false,

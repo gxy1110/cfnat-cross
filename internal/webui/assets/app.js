@@ -14,6 +14,8 @@ const state = {
   pollTimer: null,
   refreshTimer: null,
   toastTimer: null,
+  netmode: null,
+  nmBusy: false,
 };
 
 const SCHEMA = [
@@ -66,6 +68,15 @@ const SCHEMA = [
       { path: 'schedule.interval', label: '固定间隔', type: 'text', hint: '填写后优先于 cron，例如 6h' },
       { path: 'schedule.jitter', label: '随机抖动 (秒)', type: 'number', min: 0 },
       { path: 'schedule.run_on_start', label: '启动时立即优选', type: 'checkbox' },
+    ],
+  },
+  {
+    title: '网络模式（树莓派）',
+    desc: '概览页的“直连 / 旁路由 / 切换”按钮会调用该脚本。其他平台可以关闭。',
+    fields: [
+      { path: 'network.enabled', label: '启用网络模式切换', type: 'checkbox' },
+      { path: 'network.command', label: 'netmode 脚本路径', type: 'text', wide: true, placeholder: '/usr/local/sbin/netmode' },
+      { path: 'network.timeout', label: '命令超时 (秒)', type: 'number', min: 5 },
     ],
   },
   {
@@ -189,6 +200,82 @@ function toast(msg, isError) {
   el.className = 'toast show' + (isError ? ' error' : '');
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
+}
+
+/* ---------- 主题 ---------- */
+function applyTheme(theme) {
+  theme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('cfnat-theme', theme); } catch (e) {}
+  const btn = $('#themeBtn');
+  if (btn) {
+    btn.textContent = theme === 'light' ? '🌙' : '☀️';
+    btn.title = theme === 'light' ? '切换到暗色模式' : '切换到亮色模式';
+  }
+}
+function toggleTheme() {
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+}
+
+/* ---------- 网络模式 ---------- */
+function netmodeLabel(mode) {
+  return ({ static: '直连', dhcp: '旁路由', toggle: '切换', unknown: '未知' })[mode] || mode || '未知';
+}
+function renderNetmode(st) {
+  st = st || { available: false, error: '尚未获取状态' };
+  const stateEl = $('#netmodeState');
+  const pathEl = $('#netmodePath');
+  if (!stateEl || !pathEl) return;
+  let value, sub;
+  if (!st.available) {
+    value = '不可用';
+    sub = st.error || '未检测到 netmode 脚本';
+    stateEl.style.color = 'var(--muted)';
+  } else {
+    value = netmodeLabel(st.mode);
+    sub = st.path || st.route || st.command || '';
+    stateEl.style.color = st.mode === 'static' ? 'var(--green)' : (st.mode === 'dhcp' ? 'var(--accent-2)' : 'var(--muted)');
+  }
+  if (state.nmBusy) { value = '切换中…'; stateEl.style.color = 'var(--accent-2)'; }
+  stateEl.textContent = value;
+  pathEl.textContent = sub || '—';
+  $$('[data-netmode]').forEach(btn => {
+    btn.disabled = !st.available || state.nmBusy;
+    btn.classList.toggle('active', !!st.available && st.mode === btn.dataset.netmode);
+  });
+}
+async function loadNetmode() {
+  try {
+    const st = await api('/api/netmode');
+    state.netmode = st;
+    renderNetmode(st);
+  } catch (e) {
+    state.netmode = { available: false, error: e.message };
+    renderNetmode(state.netmode);
+  }
+}
+async function switchNetmode(mode) {
+  if (state.nmBusy) return;
+  const target = netmodeLabel(mode);
+  const warn = mode === 'dhcp'
+    ? '切换到「旁路由」后，Pi 的出站会经过透明代理，优选和 1234 中转可能失真。确定继续？'
+    : (mode === 'static' ? '切换到「直连」后，Pi 将绕过旁路由，直接走主路由。确定继续？' : '将在直连/旁路由之间切换，网络会短暂中断。确定继续？');
+  if (!window.confirm(warn + '\n\n切换期间管理页面可能短暂断开，稍后刷新即可。')) return;
+  state.nmBusy = true;
+  renderNetmode(state.netmode);
+  try {
+    const r = await api('/api/netmode', { method: 'POST', body: JSON.stringify({ mode: mode }) });
+    state.netmode = r.status;
+    state.nmBusy = false;
+    renderNetmode(r.status);
+    toast('网络模式已切换：' + netmodeLabel(r.status.mode));
+    setTimeout(loadNetmode, 1500);
+    setTimeout(refresh, 1500);
+  } catch (e) {
+    state.nmBusy = false;
+    toast('切换失败: ' + e.message, true);
+    loadNetmode();
+  }
 }
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -428,6 +515,7 @@ async function saveConfig(ev) {
     $('#saveHint').textContent = '已保存';
     toast('配置已保存并生效');
     await refresh();
+    loadNetmode();
   } catch (e) {
     toast('保存失败: ' + e.message, true);
   }
@@ -509,12 +597,15 @@ function downloadBest() {
 
 /* ---------- 初始化 ---------- */
 function init() {
+  applyTheme(document.documentElement.dataset.theme);
   $$('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $('#themeBtn').addEventListener('click', toggleTheme);
   $('#scanBtn').addEventListener('click', () => action('/api/scan', '已开始优选'));
   $('#serveStart').addEventListener('click', () => action('/api/serve/start', '转发服务已启动'));
   $('#serveStop').addEventListener('click', () => action('/api/serve/stop', '转发服务已停止'));
   $('#serveRestart').addEventListener('click', () => action('/api/serve/restart', '转发服务已重启'));
   $('#publishBtn').addEventListener('click', () => action('/api/publish', '已执行下发'));
+  $$('[data-netmode]').forEach(btn => btn.addEventListener('click', () => switchNetmode(btn.dataset.netmode)));
   $('#copyIps').addEventListener('click', copyIps);
   $('#downloadBest').addEventListener('click', downloadBest);
   $('#settingsForm').addEventListener('submit', saveConfig);
@@ -522,6 +613,8 @@ function init() {
   $('#clearLogs').addEventListener('click', () => { state.logs = []; renderLogs(); });
 
   loadLogs().then(startEvents);
+  loadNetmode();
+  setInterval(loadNetmode, 20000);
   refresh();
 }
 document.addEventListener('DOMContentLoaded', init);

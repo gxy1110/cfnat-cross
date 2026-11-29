@@ -19,6 +19,7 @@ type Config struct {
 	Scan     ScanConfig     `json:"scan"`
 	Serve    ServeConfig    `json:"serve"`
 	Schedule ScheduleConfig `json:"schedule"`
+	Network  NetworkConfig  `json:"network"`
 	Publish  PublishConfig  `json:"publish"`
 	Hooks    HooksConfig    `json:"hooks"`
 	Log      LogConfig      `json:"log"`
@@ -77,6 +78,13 @@ type ScheduleConfig struct {
 	Interval   string `json:"interval"`
 	Jitter     int    `json:"jitter"` // 秒
 	RunOnStart bool   `json:"run_on_start"`
+}
+
+// NetworkConfig 是树莓派 netmode 网络模式切换脚本的配置。
+type NetworkConfig struct {
+	Enabled bool   `json:"enabled"`
+	Command string `json:"command"` // 默认 /usr/local/sbin/netmode
+	Timeout int    `json:"timeout"` // 秒
 }
 
 // PublishConfig 是“下发最优 IP”的配置。
@@ -190,6 +198,11 @@ func Default() *Config {
 			Cron:       "0 */6 * * *",
 			Jitter:     60,
 			RunOnStart: true,
+		},
+		Network: NetworkConfig{
+			Enabled: true,
+			Command: "/usr/local/sbin/netmode",
+			Timeout: 30,
 		},
 		Publish: PublishConfig{
 			Webhook: WebhookConfig{Method: "POST"},
@@ -358,6 +371,12 @@ func (c *Config) Normalize() {
 	}
 	if c.Schedule.Jitter < 0 {
 		c.Schedule.Jitter = 0
+	}
+	if c.Network.Command == "" {
+		c.Network.Command = "/usr/local/sbin/netmode"
+	}
+	if c.Network.Timeout <= 0 {
+		c.Network.Timeout = 30
 	}
 	if c.Hooks.Timeout <= 0 {
 		c.Hooks.Timeout = 60
