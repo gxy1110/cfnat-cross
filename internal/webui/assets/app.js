@@ -23,7 +23,7 @@ const SCHEMA = [
     title: '优选参数',
     desc: '与 cfnat 的 -colo / -delay / -ipnum / -num / -task 等参数一一对应，默认值适合大多数网络。',
     fields: [
-      { path: 'scan.colo', label: '数据中心', type: 'text', placeholder: 'HKG,SJC,LAX', hint: '逗号分隔；留空表示不限。移动/广电常用 HKG，电信/联通常用 SJC,LAX' },
+      { path: 'scan.colo', label: '数据中心', type: 'colo', hint: '可多选；留空表示不限。移动/广电常用 HKG，电信/联通常用 SJC、LAX' },
       { path: 'scan.delay', label: '有效延迟上限 (ms)', type: 'number', min: 50, max: 10000, hint: '超过该延迟的 IP 会被丢弃' },
       { path: 'scan.ipnum', label: '有效 IP 数', type: 'number', min: 1, max: 500 },
       { path: 'scan.num', label: '负载 IP 数', type: 'number', min: 1, max: 500, hint: '转发时参与负载均衡的 IP 数量' },
@@ -432,6 +432,202 @@ function renderResults(results, last) {
 }
 
 /* ---------- 设置表单 ---------- */
+const COLO_DATA = Array.isArray(window.CF_COLOS) ? window.CF_COLOS : [];
+const COLO_MAP = new Map(COLO_DATA.map(c => [c.code, c]));
+
+function parseColoCodes(v) {
+  const out = [];
+  String(v || '').split(',').forEach(p => {
+    const code = p.trim().toUpperCase();
+    if (code && !out.includes(code)) out.push(code);
+  });
+  return out;
+}
+function coloFieldValue(field) {
+  const hidden = field.querySelector('[data-path]');
+  return parseColoCodes(hidden ? hidden.value : '');
+}
+function setColoValue(field, codes, mark) {
+  const hidden = field.querySelector('[data-path]');
+  const unique = [];
+  codes.forEach(c => {
+    const code = String(c || '').trim().toUpperCase();
+    if (code && !unique.includes(code)) unique.push(code);
+  });
+  if (hidden) hidden.value = unique.join(',');
+  renderColoChips(field);
+  if (!field.querySelector('[data-colo-menu]').hidden) renderColoMenu(field);
+  if (mark) {
+    state.dirty = true;
+    const hint = $('#saveHint');
+    if (hint) hint.textContent = '有未保存的修改';
+  }
+}
+function renderColoChips(field) {
+  const chips = field.querySelector('[data-colo-chips]');
+  if (!chips) return;
+  const codes = coloFieldValue(field);
+  chips.innerHTML = codes.map(code => {
+    const info = COLO_MAP.get(code);
+    const label = info
+      ? `${esc(info.name)} <b>${esc(code)}</b>`
+      : `<b>${esc(code)}</b>`;
+    return `<span class="colo-chip" title="${esc(info ? info.country + ' · ' + info.name + ' ' + code : code)}">${label}<button type="button" data-colo-remove="${esc(code)}" aria-label="移除 ${esc(code)}">×</button></span>`;
+  }).join('') + (codes.length ? '<button type="button" class="colo-clear" data-colo-clear>清空</button>' : '');
+}
+function coloSearchList(query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return COLO_DATA.slice();
+  const list = COLO_DATA.filter(c =>
+    c.code.toLowerCase().includes(q) ||
+    c.name.toLowerCase().includes(q) ||
+    c.country.toLowerCase().includes(q) ||
+    c.region.toLowerCase().includes(q)
+  );
+  const rank = c => {
+    const code = c.code.toLowerCase();
+    const name = c.name.toLowerCase();
+    if (code === q || name === q) return 0;
+    if (code.startsWith(q) || name.startsWith(q)) return 1;
+    return 2;
+  };
+  list.sort((a, b) => rank(a) - rank(b));
+  return list;
+}
+function renderColoMenu(field) {
+  const menu = field.querySelector('[data-colo-menu]');
+  const search = field.querySelector('[data-colo-search]');
+  if (!menu) return;
+  const q = search ? search.value.trim() : '';
+  const selected = new Set(coloFieldValue(field));
+  const list = coloSearchList(q);
+  const head = `<div class="colo-menu-head">
+    <span>${q ? `匹配 ${list.length} 个` : `全部 ${COLO_DATA.length} 个`}</span>
+    <span><button type="button" class="colo-link" data-colo-select-all>全选结果</button><button type="button" class="colo-link" data-colo-clear>清空</button></span>
+  </div>`;
+  let body = '';
+  if (!list.length) {
+    body = `<div class="colo-empty">没有匹配的城市或机场码${/^[a-z0-9]{2,4}$/i.test(q) ? `；按 Enter 添加自定义机场码 <b>${esc(q.toUpperCase())}</b>` : ''}</div>`;
+  } else {
+    body = list.map(c => `<button type="button" class="colo-item${selected.has(c.code) ? ' selected' : ''}" data-colo-pick="${esc(c.code)}">
+      <span class="colo-main"><span class="colo-city">${esc(c.name)}</span><span class="colo-code">${esc(c.code)}</span></span>
+      <span class="colo-country">${esc(c.country)}${selected.has(c.code) ? ' <span class="colo-check">✓</span>' : ''}</span>
+    </button>`).join('');
+  }
+  menu.innerHTML = head + body;
+}
+function openColoMenu(field) {
+  const menu = field.querySelector('[data-colo-menu]');
+  if (!menu) return;
+  menu.hidden = false;
+  renderColoMenu(field);
+}
+function closeColoMenu(field) {
+  const menu = field.querySelector('[data-colo-menu]');
+  if (menu) menu.hidden = true;
+}
+function toggleColo(field, code) {
+  const codes = coloFieldValue(field);
+  const i = codes.indexOf(code);
+  if (i >= 0) codes.splice(i, 1);
+  else codes.push(code);
+  setColoValue(field, codes, true);
+  renderColoMenu(field);
+}
+function initColo() {
+  const root = $('#settingsSections');
+  if (!root) return;
+  root.addEventListener('click', ev => {
+    const field = ev.target.closest('[data-colo]');
+    if (!field) return;
+    const pick = ev.target.closest('[data-colo-pick]');
+    if (pick) {
+      ev.preventDefault();
+      // 菜单项点击后会重绘，目标节点从 DOM 移除；阻止冒泡以免 document 误判为“点击外部”而关闭菜单。
+      ev.stopPropagation();
+      toggleColo(field, pick.dataset.coloPick);
+      return;
+    }
+    const remove = ev.target.closest('[data-colo-remove]');
+    if (remove) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setColoValue(field, coloFieldValue(field).filter(c => c !== remove.dataset.coloRemove), true);
+      return;
+    }
+    const clear = ev.target.closest('[data-colo-clear]');
+    if (clear) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setColoValue(field, [], true);
+      return;
+    }
+    const selectAll = ev.target.closest('[data-colo-select-all]');
+    if (selectAll) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const codes = coloFieldValue(field);
+      $$('[data-colo-pick]', field).forEach(el => {
+        const code = el.dataset.coloPick;
+        if (!codes.includes(code)) codes.push(code);
+      });
+      setColoValue(field, codes, true);
+      return;
+    }
+    if (ev.target.closest('[data-colo-box]')) {
+      openColoMenu(field);
+      const search = field.querySelector('[data-colo-search]');
+      if (search) search.focus();
+    }
+  });
+  root.addEventListener('input', ev => {
+    const field = ev.target.closest('[data-colo]');
+    if (!field || !ev.target.matches('[data-colo-search]')) return;
+    openColoMenu(field);
+  });
+  root.addEventListener('focusin', ev => {
+    const field = ev.target.closest('[data-colo]');
+    if (field && ev.target.matches('[data-colo-search]')) openColoMenu(field);
+  });
+  root.addEventListener('keydown', ev => {
+    const field = ev.target.closest('[data-colo]');
+    if (!field || !ev.target.matches('[data-colo-search]')) return;
+    if (ev.key === 'Escape') {
+      closeColoMenu(field);
+      ev.target.blur();
+      return;
+    }
+    if (ev.key === 'Backspace' && !ev.target.value) {
+      const codes = coloFieldValue(field);
+      if (codes.length) {
+        codes.pop();
+        setColoValue(field, codes, true);
+      }
+      return;
+    }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const first = field.querySelector('[data-colo-pick]');
+      if (first) {
+        toggleColo(field, first.dataset.coloPick);
+        return;
+      }
+      const code = ev.target.value.trim().toUpperCase();
+      if (/^[A-Z0-9]{2,4}$/.test(code)) {
+        const codes = coloFieldValue(field);
+        if (!codes.includes(code)) codes.push(code);
+        setColoValue(field, codes, true);
+        ev.target.value = '';
+      }
+    }
+  });
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('[data-colo]')) {
+      $$('[data-colo-menu]').forEach(menu => { menu.hidden = true; });
+    }
+  });
+}
+
 function fieldHTML(f, cfg) {
   const v = getPath(cfg, f.path);
   const id = 'f_' + f.path.replace(/\./g, '_');
@@ -439,6 +635,20 @@ function fieldHTML(f, cfg) {
   let control = '';
   if (f.type === 'checkbox') {
     return `<div class="field${wide}"><label class="check"><input type="checkbox" id="${id}" data-path="${f.path}" ${v ? 'checked' : ''}> <span>${esc(f.label)}</span></label>${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ''}</div>`;
+  }
+  if (f.type === 'colo') {
+    return `<div class="field wide colo-field" data-colo>
+      <label for="${id}_search">${esc(f.label)}</label>
+      <div class="colo-wrap">
+        <div class="colo-box" data-colo-box>
+          <div class="colo-chips" data-colo-chips></div>
+          <input class="colo-search" id="${id}_search" data-colo-search placeholder="搜索城市 / 机场码 / 国家，可多选" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="colo-menu" data-colo-menu hidden></div>
+      </div>
+      <input type="hidden" id="${id}" data-path="${f.path}" value="${esc(v || '')}">
+      ${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ''}
+    </div>`;
   }
   if (f.type === 'select') {
     control = `<select class="input" id="${id}" data-path="${f.path}">` +
@@ -474,10 +684,11 @@ function renderSettings(cfg) {
   if (cfg.publish && cfg.publish.sub && cfg.publish.sub.enabled && cfg.publish.sub.token) {
     // 订阅地址提示由概览页展示
   }
-  $$('#settingsSections input, #settingsSections select, #settingsSections textarea').forEach(el => {
+  $$('#settingsSections input:not([data-colo-search]), #settingsSections select, #settingsSections textarea').forEach(el => {
     el.addEventListener('input', () => { state.dirty = true; $('#saveHint').textContent = '有未保存的修改'; });
     el.addEventListener('change', () => { state.dirty = true; });
   });
+  $$('#settingsSections [data-colo]').forEach(renderColoChips);
 }
 
 function fillForm(cfg) {
@@ -488,6 +699,7 @@ function fillForm(cfg) {
       try { el.value = v && Object.keys(v).length ? JSON.stringify(v, null, 2) : ''; } catch { el.value = ''; }
     } else el.value = v == null ? '' : v;
   });
+  $$('#settingsSections [data-colo]').forEach(renderColoChips);
 }
 
 async function saveConfig(ev) {
@@ -599,6 +811,7 @@ function downloadBest() {
 /* ---------- 初始化 ---------- */
 function init() {
   applyTheme(document.documentElement.dataset.theme);
+  initColo();
   $$('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   $('#themeBtn').addEventListener('click', toggleTheme);
   $('#scanBtn').addEventListener('click', () => action('/api/scan', '已开始优选'));

@@ -20,6 +20,7 @@ Cloudflare 优选 IP + TCP 中转 + 定时下发，**一个 Go 二进制跑遍�
 ## 功能
 
 - **优选**：官方 IPv4/IPv6 网段随机抽样，TCP + TLS + HTTP 验证，按 `CF-Ray` 识别数据中心，支持延迟上限、地区筛选、下载测速；排序可选延迟优先、速度优先或“延迟 60% + 速度 40%”综合得分。
+- **数据中心多选**：支持中文城市名、机场码、国家/地区搜索，点击可多选，类似 yx-tools 但支持一次选多个。
 - **中转**：本地监听 TCP 端口，把连接负载均衡到当前最优 IP；连接失败自动换 IP，IP 池定时热更新，不中断已有连接。
 - **定时**：标准 5 段 cron 或固定间隔（`30m`、`6h`、`1d`），带随机抖动；启动时可按需立即优选。
 - **下发**：本地 `best.txt / best.csv / best.json`、Webhook、GitHub 仓库、Cloudflare DNS、[cfnew](https://github.com/byJoey/cfnew) 面板、订阅模板（`/sub/<token>`）。
@@ -189,6 +190,18 @@ systemctl restart cfnat-cross
 - `schedule.interval`：填了它就会覆盖 cron，例如 `6h`。`schedule.jitter` 用来避免整点并发。
 - `network.command`：概览页“直连 / 旁路由 / 切换”调用的脚本，默认 `/usr/local/sbin/netmode`；非树莓派平台把 `network.enabled` 设为 `false` 即可隐藏能力。
 - `network.timeout`：执行 netmode 的超时时间，默认 30 秒（脚本内部本身会等待约 5 秒应用网络配置）。
+
+### 数据中心搜索与多选
+
+“数据中心”不是纯文本框，而是一个可搜索的多选组件：
+
+- 输入中文城市名（如 `美国`、`香港`）、机场码（`LAX`、`HKG`）或国家/地区即可过滤；
+- 点击条目多选，选中的机场码以标签显示，可单独删除或一键清空；
+- “全选结果”可以一次选中当前搜索结果（例如一次选中美国全部 23 个机场）；
+- 输入不存在的 2–4 位机场码后按 Enter 可自定义添加；
+- 留空表示不限地区。
+
+![数据中心多选](docs/colo-select.png)
 
 ## 下发最优 IP
 
