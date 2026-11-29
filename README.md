@@ -35,8 +35,8 @@ Cloudflare 优选 IP + TCP 中转 + 定时下发，**一个 Go 二进制跑遍�
 # 1. 在电脑上交叉编译（或从 Release 下载 cfnat_*_linux_arm64）
 ./scripts/build.sh
 
-# 2. 传到树莓派
-scp dist/cfnat_linux_arm64 root@192.168.31.23:/tmp/cfnat
+# 2. 传到树莓派（文件名以实际构建产物为准）
+scp dist/cfnat_*_linux_arm64 root@192.168.31.23:/tmp/cfnat
 
 # 3. 在树莓派上安装
 sudo /tmp/cfnat config init -data-dir /var/lib/cfnat
@@ -53,7 +53,7 @@ netmode static      # 如果你有类似的旁路由切换脚本；没有就确�
 更省事的方式：
 
 ```bash
-sudo ./scripts/install.sh --bin dist/cfnat_linux_arm64
+sudo ./scripts/install.sh --bin dist/cfnat_1.0.5_linux_arm64
 ```
 
 ### 直接运行（任意平台）

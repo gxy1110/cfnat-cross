@@ -38,9 +38,9 @@ esac
 
 if [ -z "$BIN" ]; then
   for candidate in \
-    "dist/cfnat_linux_${goarch}" \
-    "dist/cfnat-linux-${goarch}" \
-    "./cfnat" \
+    dist/cfnat_*_linux_${goarch} \
+    dist/cfnat-linux-${goarch} \
+    ./cfnat \
     "/opt/cfnat/cfnat"; do
     if [ -f "$candidate" ]; then BIN="$candidate"; break; fi
   done
