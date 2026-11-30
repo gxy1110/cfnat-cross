@@ -39,7 +39,7 @@ Cloudflare 优选 IP + TCP 中转 + 定时下发，**一个 Go 二进制跑遍�
 ./scripts/build.sh
 
 # 2. 传到树莓派（文件名以实际构建产物为准）
-scp dist/cfnat_*_linux_arm64 root@192.168.31.23:/tmp/cfnat
+scp dist/cfnat_*_linux_arm64 root@192.168.1.100:/tmp/cfnat
 
 # 3. 在树莓派上安装
 sudo /tmp/cfnat config init -data-dir /var/lib/cfnat
@@ -89,7 +89,7 @@ cfnat 的原理是直接 TCP 连接 Cloudflare 的边缘 IP，通过真实握手
 **方案 A：整机直连（简单）**
 
 ```bash
-netmode static     # 默认网关改为主路由 192.168.31.1
+netmode static     # 默认网关改为主路由 192.168.1.1
 # 需要恢复旁路由时
 netmode dhcp
 ```
@@ -336,7 +336,7 @@ Web UI 使用同一套接口，局域网脚本也可以直接调用：
 
 ```bash
 for cidr in $(curl -s https://www.cloudflare.com/ips-v4); do
-  ip route add "$cidr" via 192.168.31.1 dev end0
+  ip route add "$cidr" via 192.168.1.1 dev end0
 done
 ```
 

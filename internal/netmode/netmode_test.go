@@ -13,10 +13,10 @@ func TestParseInto(t *testing.T) {
 	out := `[netmode] switched config -> static (direct path)
 mode      : static
 iface     : end0
-address   : end0 UP 192.168.31.23/24
-route     : default via 192.168.31.1 dev end0 proto static
-dns       : Link 2 (end0): 192.168.31.1
-path      : 192.168.31.1 (main router, direct)
+address   : end0 UP 192.168.1.23/24
+route     : default via 192.168.1.1 dev end0 proto static
+dns       : Link 2 (end0): 192.168.1.1
+path      : 192.168.1.1 (main router, direct)
 `
 	var st Status
 	parseInto(&st, out)
